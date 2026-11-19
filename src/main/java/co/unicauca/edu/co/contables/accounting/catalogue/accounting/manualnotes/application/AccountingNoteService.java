@@ -21,12 +21,18 @@ import java.util.ArrayList;
 import java.util.Objects;
 
 @Service
-public class AccountingNoteService {
+public class AccountingNoteService implements AccountingNoteCreationPort {
 
     private final RegcontableValidationFacade validationFacade;
     private final AccountingNoteRepository noteRepository;
     private final RegcontableDocumentTypeRepository documentTypeRepository;
     private final DocumentTypePort documentTypePort;
+
+    @Override
+    @Transactional
+    public void createFromModule(AccountingNoteRequest request) {
+        create(request);
+    }
 
     public AccountingNoteService(RegcontableValidationFacade validationFacade,
                                  AccountingNoteRepository noteRepository,
@@ -78,6 +84,30 @@ public class AccountingNoteService {
         note.replaceDetails(toEntities(request.details()));
 
         return toResponse(noteRepository.save(note));
+    }
+
+    /** Crea un asiento inverso sin alterar ni borrar el asiento contabilizado de origen. */
+    @Transactional
+    @Override
+    public void reverseFromModule(String sourceOriginModule, String sourceOriginId,
+            String reversalOriginModule, String reversalOriginId, String documentTypeCode,
+            LocalDate date, String concept, String enterpriseId) {
+        AccountingNoteEntity original = noteRepository.findByOrigin(sourceOriginModule, sourceOriginId)
+                .orElseThrow(() -> new IllegalStateException(
+                        "No se encontró el asiento de origen para generar el reverso."));
+        if (!Objects.equals(original.getEnterpriseId(), enterpriseId)) {
+            throw new IllegalArgumentException("El asiento original no pertenece a la empresa seleccionada.");
+        }
+        if (original.getStatus() != AccountingNoteEntity.NoteStatus.POSTED) {
+            throw new IllegalStateException("Solo se puede reversar una nota contable contabilizada.");
+        }
+        List<AccountingNoteDetailRequest> reversedDetails = original.getDetails().stream()
+                .map(detail -> new AccountingNoteDetailRequest(detail.getAccountCode(), detail.getThirdPartyId(),
+                        detail.getCostCenterCode(), "Reverso: " + detail.getDescription(),
+                        detail.getCredit(), detail.getDebit()))
+                .toList();
+        create(new AccountingNoteRequest(documentTypeCode, concept, date, enterpriseId,
+                reversalOriginModule, reversalOriginId, reversedDetails));
     }
 
     @Transactional

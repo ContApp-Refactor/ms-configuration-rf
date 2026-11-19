@@ -13,7 +13,7 @@ public record AccountingNoteRequest(
         @NotBlank(message = "El código del tipo de documento es obligatorio")
         String documentTypeCode,
         @NotBlank(message = "El concepto general de la nota es obligatorio")
-        @Size(max = 255)
+        @Size(max = 5000, message = "El concepto no puede exceder 5.000 caracteres")
         String concept,
         @NotNull(message = "La fecha del asiento es obligatoria")
         LocalDate date,

@@ -6,8 +6,8 @@ import co.unicauca.edu.co.contables.billing.domain.model.BillingDocument;
  * Asientos contables que provocan la emision y la anulacion de un documento. Mismo criterio que
  * {@link StockMovementPort}: se invoca DENTRO de la transaccion de emitir/anular y una excepcion
  * revierte todo; el adaptador real llamara a los puertos de ENTRADA del modulo de Contabilidad,
- * nunca a sus repositorios. Hoy el adaptador es un no-op; las cuentas y asientos por documento se
- * definen con Contabilidad.
+ * nunca a sus repositorios. La configuración se resuelve desde categoría, impuestos, método de
+ * pago y Kardex, sin persistir asientos mientras el documento permanezca en borrador.
  */
 public interface AccountingEntryPort {
 

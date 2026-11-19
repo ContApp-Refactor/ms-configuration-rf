@@ -21,8 +21,10 @@ import java.util.List;
 
 @Entity
 @Table(name = "manualnotes_accounting_notes",
-        uniqueConstraints = @UniqueConstraint(name = "uk_manualnotes_origin",
-                columnNames = {"origin_module", "origin_id"}),
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_manualnotes_origin", columnNames = {"origin_module", "origin_id"}),
+                @UniqueConstraint(name = "uk_manualnotes_enterprise_number", columnNames = {"enterprise_id", "number"})
+        },
         indexes = @Index(name = "idx_manualnotes_note_date_type", columnList = "date, document_type_code"))
 public class AccountingNoteEntity {
 
@@ -30,13 +32,13 @@ public class AccountingNoteEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 30)
+    @Column(nullable = false, length = 30)
     private String number;
 
     @Column(nullable = false)
     private LocalDate date;
 
-    @Column(nullable = false, length = 255)
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String concept;
 
     @Column(name = "document_type_code", nullable = false, length = 20)
@@ -49,7 +51,7 @@ public class AccountingNoteEntity {
     private String originId;
 
     // Persist the company used during validation so queries can enforce tenant/company scope.
-    @Column(name = "enterprise_id", length = 100)
+    @Column(name = "enterprise_id", nullable = false, length = 100)
     private String enterpriseId;
 
     @Enumerated(EnumType.STRING)
