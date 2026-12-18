@@ -1,5 +1,7 @@
 package co.unicauca.edu.co.contables.accounting.catalogue.accounting.infraestructure.output.messageBroker.listener;
 
+import org.springframework.scheduling.annotation.Async;
+import co.unicauca.edu.co.contables.commons.events.EventListenerAsyncConfig;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
@@ -34,6 +36,7 @@ public class SpringEventsInvoiceEventListener {
     private final IInvoiceProcessInputPort invoiceProcessInputPort;
     private final IInvoiceEventMapper invoiceEventMapper;
 
+    @Async(EventListenerAsyncConfig.ACCOUNTING_CATALOGUE_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onInvoiceSale(InvoiceSaleEvent event) {
         handleInvoiceEvent(toLocalEvent(event));

@@ -1,9 +1,9 @@
 package co.unicauca.edu.co.contables.configuration.thirds.infrastructure.adapters.output.persistence.messageBroker;
 
+import org.springframework.scheduling.annotation.Async;
+import co.unicauca.edu.co.contables.commons.events.EventListenerAsyncConfig;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
@@ -21,8 +21,8 @@ public class SpringEventsThirdUsageListener {
 
     private final IThirdUsagePort thirdUsagePort;
 
+    @Async(EventListenerAsyncConfig.USAGE_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onThirdUsed(ThirdUsedEvenDto event) {
         try {
             if (!isValidEvent(event)) {

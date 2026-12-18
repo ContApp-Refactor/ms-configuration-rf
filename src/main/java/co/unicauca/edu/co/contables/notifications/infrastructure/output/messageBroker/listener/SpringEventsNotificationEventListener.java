@@ -1,5 +1,7 @@
 package co.unicauca.edu.co.contables.notifications.infrastructure.output.messageBroker.listener;
 
+import org.springframework.scheduling.annotation.Async;
+import co.unicauca.edu.co.contables.commons.events.EventListenerAsyncConfig;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -32,6 +34,7 @@ public class SpringEventsNotificationEventListener {
     private final IProcessNotificationUseCase processNotificationUseCase;
     private final IMessageErrorHandlingPort messageErrorHandlingPort;
 
+    @Async(EventListenerAsyncConfig.NOTIFICATIONS_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onInvoiceDueReminder(InvoiceDueReminderEvent event) {
         handleNotificationEvent(toLocalEvent(event));

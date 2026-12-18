@@ -1,14 +1,18 @@
 package co.unicauca.edu.co.contables.notifications;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,6 +26,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import co.unicauca.edu.co.contables.accounting.debt_payments.domain.ports.IMessageErrorHandlingPort;
+import co.unicauca.edu.co.contables.commons.multitenancy.utils.TenantContext;
 import co.unicauca.edu.co.contables.configuration.thirds.application.ports.output.IThirdEventPublisher;
 import co.unicauca.edu.co.contables.configuration.thirds.domain.enums.ePersonType;
 import co.unicauca.edu.co.contables.configuration.thirds.domain.model.Third;
@@ -64,11 +69,14 @@ class ThirdUpdatedFlowTest {
     private ApplicationContext applicationContext;
 
     @Test
-    @DisplayName("tercero natural válido - el publicador y el listener lo replican en el mismo hilo")
+    @DisplayName("tercero natural válido - el publicador encola y el listener replica de forma asíncrona")
     void terceroNaturalValido_loReplicaElListenerEnProceso() {
         when(thirdReplicaRepository.findByThirdId(THIRD_ID)).thenReturn(Optional.empty());
 
         thirdEventPublisher.publishThirdUpdatedEvent(naturalThird());
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                verify(thirdReplicaRepository).save(any()));
 
         ThirdReplicaEntity saved = captureSaved();
         assertEquals(THIRD_ID, saved.getThirdId());
@@ -87,8 +95,41 @@ class ThirdUpdatedFlowTest {
 
         events.publishEvent(event);
 
-        verifyNoInteractions(thirdReplicaRepository);
+        // El executor de terceros es de un solo hilo: un evento válido publicado después
+        // actúa como barrera FIFO para asegurar que el desconocido ya se procesó y descartó.
+        when(thirdReplicaRepository.findByThirdId(THIRD_ID)).thenReturn(Optional.empty());
+        thirdEventPublisher.publishThirdUpdatedEvent(naturalThird());
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                verify(thirdReplicaRepository).save(any()));
+        verify(thirdReplicaRepository).save(any());
         verifyNoInteractions(messageErrorHandlingPort);
+    }
+
+    @Test
+    @DisplayName("listener se ejecuta en su executor dedicado y conserva el TenantContext")
+    void listenerUsaExecutorDedicadoYConservaTenant() {
+        when(thirdReplicaRepository.findByThirdId(THIRD_ID)).thenReturn(Optional.empty());
+        AtomicReference<String> threadName = new AtomicReference<>();
+        AtomicReference<String> tenantId = new AtomicReference<>();
+        when(thirdReplicaRepository.save(any())).thenAnswer(invocation -> {
+            threadName.set(Thread.currentThread().getName());
+            tenantId.set(TenantContext.getTenantId());
+            return invocation.getArgument(0);
+        });
+
+        TenantContext.setTenantId("tenant-events");
+        try {
+            thirdEventPublisher.publishThirdUpdatedEvent(naturalThird());
+
+            await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertNotNull(threadName.get()));
+
+            assertTrue(threadName.get().startsWith("event-notifications-third-"),
+                    () -> "Hilo inesperado: " + threadName.get());
+            assertEquals("tenant-events", tenantId.get());
+        } finally {
+            TenantContext.clear();
+        }
     }
 
     @Test

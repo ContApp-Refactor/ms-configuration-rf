@@ -1,16 +1,21 @@
 package co.unicauca.edu.co.contables.inventory;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import java.time.Duration;
+
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -61,6 +66,12 @@ class ProductEventFlowTest {
     void created_llegaAKardexPepsYStock() {
         publisher.publishCreatedStockEvent(postmanProduct());
 
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            verify(kardexProductCommandPort).save(any());
+            verify(pepsProductCommandPort).save(any());
+            verify(stockCommandPort).save(any());
+        });
+
         ArgumentCaptor<co.unicauca.edu.co.contables.inventory.kardex.domain.model.Product> kardexCaptor =
                 ArgumentCaptor.forClass(co.unicauca.edu.co.contables.inventory.kardex.domain.model.Product.class);
         verify(kardexProductCommandPort).save(kardexCaptor.capture());
@@ -83,13 +94,16 @@ class ProductEventFlowTest {
     void updated_llegaALosTresConsumidores() {
         publisher.publishUpdatedStockEvent(postmanProduct());
 
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            verify(kardexProductCommandPort).update(any());
+            verify(pepsProductCommandPort).save(any(co.unicauca.edu.co.contables.inventory.peps.domain.model.Product.class));
+            verify(stockCommandPort).update(9001L, "Producto Test");
+        });
+
         ArgumentCaptor<co.unicauca.edu.co.contables.inventory.kardex.domain.model.Product> kardexCaptor =
                 ArgumentCaptor.forClass(co.unicauca.edu.co.contables.inventory.kardex.domain.model.Product.class);
         verify(kardexProductCommandPort).update(kardexCaptor.capture());
         assertEquals(9001L, kardexCaptor.getValue().getProductId());
-
-        verify(pepsProductCommandPort).save(any(co.unicauca.edu.co.contables.inventory.peps.domain.model.Product.class));
-        verify(stockCommandPort).update(9001L, "Producto Test");
         verify(stockCommandPort, never()).save(any());
     }
 
@@ -98,9 +112,27 @@ class ProductEventFlowTest {
     void deleted_llegaALosTresConsumidores() {
         publisher.publishDeletedStockEvent(postmanProduct());
 
-        verify(kardexProductCommandPort).delete(9001L);
-        verify(pepsProductCommandPort).delete(9001L);
-        verify(stockCommandPort).deleteByProductId(9001L);
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            verify(kardexProductCommandPort).delete(9001L);
+            verify(pepsProductCommandPort).delete(9001L);
+            verify(stockCommandPort).deleteByProductId(9001L);
+        });
+    }
+
+    @Test
+    @DisplayName("CREATED y UPDATED del mismo producto se procesan en orden FIFO")
+    void eventosDelMismoProducto_seProcesanEnOrden() {
+        ProductSyncDto updated = new ProductSyncDto(9001L, "Producto Actualizado", "REF-TEST-002", "ENT-1",
+                "Caja x 12 unidades", null, 0.0, true);
+
+        publisher.publishCreatedStockEvent(postmanProduct());
+        publisher.publishUpdatedStockEvent(updated);
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            InOrder order = inOrder(kardexProductCommandPort);
+            order.verify(kardexProductCommandPort).save(any());
+            order.verify(kardexProductCommandPort).update(any());
+        });
     }
 
     @Test

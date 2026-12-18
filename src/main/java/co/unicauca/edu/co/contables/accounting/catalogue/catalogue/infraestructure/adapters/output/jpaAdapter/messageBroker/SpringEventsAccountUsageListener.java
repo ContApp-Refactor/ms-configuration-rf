@@ -1,5 +1,7 @@
 package co.unicauca.edu.co.contables.accounting.catalogue.catalogue.infraestructure.adapters.output.jpaAdapter.messageBroker;
 
+import org.springframework.scheduling.annotation.Async;
+import co.unicauca.edu.co.contables.commons.events.EventListenerAsyncConfig;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -22,6 +24,7 @@ public class SpringEventsAccountUsageListener {
     private static final String ACCOUNT_TYPE_ID = "ID";
     private static final String ACCOUNT_TYPE_CODE = "CODE";
 
+    @Async(EventListenerAsyncConfig.USAGE_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onAccountUsed(AccountUsedEventDto event) {
         try {

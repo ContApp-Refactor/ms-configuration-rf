@@ -1,11 +1,14 @@
 package co.unicauca.edu.co.contables.notifications;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -61,9 +64,12 @@ class InvoiceNotificationFlowTest {
     private ApplicationContext applicationContext;
 
     @Test
-    @DisplayName("recordatorio válido - el publicador y el listener lo procesan en el mismo hilo")
+    @DisplayName("recordatorio válido - el publicador encola y el listener lo procesa de forma asíncrona")
     void recordatorioValido_loProcesaElListenerEnProceso() {
         notificationPublisher.publishInvoiceDueReminder(reminder(THIRD_PARTY_ID));
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                verify(processNotificationUseCase).processInvoiceDueReminder(any()));
 
         ArgumentCaptor<co.unicauca.edu.co.contables.notifications.infrastructure.output.messageBroker.dto.InvoiceDueReminderEventDto> captor =
                 ArgumentCaptor.forClass(
@@ -94,7 +100,18 @@ class InvoiceNotificationFlowTest {
 
         events.publishEvent(event);
 
-        verifyNoInteractions(processNotificationUseCase);
+        // El executor de notificaciones es de un solo hilo: un evento válido publicado
+        // después actúa como barrera FIFO para asegurar que el desconocido ya se procesó.
+        notificationPublisher.publishInvoiceDueReminder(reminder(THIRD_PARTY_ID + 1));
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                verify(processNotificationUseCase).processInvoiceDueReminder(any()));
+
+        ArgumentCaptor<co.unicauca.edu.co.contables.notifications.infrastructure.output.messageBroker.dto.InvoiceDueReminderEventDto> captor =
+                ArgumentCaptor.forClass(
+                        co.unicauca.edu.co.contables.notifications.infrastructure.output.messageBroker.dto.InvoiceDueReminderEventDto.class);
+        verify(processNotificationUseCase).processInvoiceDueReminder(captor.capture());
+        assertEquals(THIRD_PARTY_ID + 1, captor.getValue().getThirdPartyId());
         verifyNoInteractions(messageErrorHandlingPort);
     }
 

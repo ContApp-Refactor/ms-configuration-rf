@@ -1,5 +1,6 @@
 package co.unicauca.edu.co.contables.accounting.debt_payments;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -8,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -264,6 +266,12 @@ class ReceiptWriteOffRestFlowTest {
 
         TenantContext.setTenantId("default");
         events.publishEvent(new InvoiceSaleEvent(postmanSale(factCode)));
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            List<InvoiceReplicaEntity> invoices = invoiceRepository.findByEntIdAndStatus(ENT_ID, InvoiceStatus.PENDING);
+            assertTrue(invoices.stream().anyMatch(invoice -> invoice.getFactCode().equals(factCode)),
+                    () -> "No se persistió la factura " + factCode);
+        });
 
         List<InvoiceReplicaEntity> invoices = invoiceRepository.findByEntIdAndStatus(ENT_ID, InvoiceStatus.PENDING);
         return invoices.stream()

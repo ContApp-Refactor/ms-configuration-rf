@@ -1,5 +1,7 @@
 package co.unicauca.edu.co.contables.notifications.infrastructure.output.messageBroker.listener;
 
+import org.springframework.scheduling.annotation.Async;
+import co.unicauca.edu.co.contables.commons.events.EventListenerAsyncConfig;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -26,6 +28,7 @@ public class SpringEventsThirdEventListener {
     private final IThirdReplicaRepository thirdReplicaRepository;
     private final IMessageErrorHandlingPort messageErrorHandlingPort;
 
+    @Async(EventListenerAsyncConfig.NOTIFICATIONS_THIRD_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onThirdUpdated(ThirdUpdatedEvent event) {
         handleThirdEvent(toLocalEvent(event));

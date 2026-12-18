@@ -1,5 +1,7 @@
 package co.unicauca.edu.co.contables.accounting.debt_payments.infraestructure.output.messageBroker.listener;
 
+import org.springframework.scheduling.annotation.Async;
+import co.unicauca.edu.co.contables.commons.events.EventListenerAsyncConfig;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -28,6 +30,7 @@ public class SpringEventsInvoiceEventListener {
     private final IMessageErrorHandlingPort messageErrorHandlingPort;
     private final IEventRecoveryActionPort<EventDto<InvoiceSyncDto>> invoiceRecoveryActionPort;
 
+    @Async(EventListenerAsyncConfig.DEBT_PAYMENTS_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onInvoiceSale(InvoiceSaleEvent event) {
         handleInvoiceEvent(toLocalEvent(event));

@@ -1,5 +1,6 @@
 package co.unicauca.edu.co.contables.inventory.kardex.infrastructure.adapters.output.messageBroker;
 
+import co.unicauca.edu.co.contables.commons.events.EventListenerAsyncConfig;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
@@ -35,13 +36,13 @@ public class SpringEventsFactureListener {
     private final IKardexRabbitMQMapper kardexRabbitMQRestMapper;
     private final IMessageErrorHandlingPort messageErrorHandlingPort;
 
-    @Async
+    @Async(EventListenerAsyncConfig.KARDEX_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onWeightedAveragePurchaseEvent(WeightedAveragePurchaseEvent event) {
         handleFactureEvent(toKardexEvent(event));
     }
 
-    @Async
+    @Async(EventListenerAsyncConfig.KARDEX_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onWeightedAverageSalesEvent(WeightedAverageSalesEvent event) {
         handleFactureEvent(toKardexEvent(event));

@@ -1,5 +1,7 @@
 package co.unicauca.edu.co.contables.inventory.products.infraestructure.output.messageBroker;
 
+import org.springframework.scheduling.annotation.Async;
+import co.unicauca.edu.co.contables.commons.events.EventListenerAsyncConfig;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -19,6 +21,7 @@ public class SpringEventsProductUsageListener {
 
     private final IProductUsagePort productUsagePort;
 
+    @Async(EventListenerAsyncConfig.PRODUCT_USAGE_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onProductUsed(ProductUsageEventDto event) {
         log.info("Received product usage event");

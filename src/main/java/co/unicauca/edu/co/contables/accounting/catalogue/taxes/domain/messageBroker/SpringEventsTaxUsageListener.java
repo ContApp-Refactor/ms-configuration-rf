@@ -1,5 +1,7 @@
 package co.unicauca.edu.co.contables.accounting.catalogue.taxes.domain.messageBroker;
 
+import org.springframework.scheduling.annotation.Async;
+import co.unicauca.edu.co.contables.commons.events.EventListenerAsyncConfig;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -19,6 +21,7 @@ public class SpringEventsTaxUsageListener {
 
     private final ITaxUsageInputPort taxUsageInputPort;
 
+    @Async(EventListenerAsyncConfig.USAGE_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onTaxUsed(TaxUsageDto event) {
         try {

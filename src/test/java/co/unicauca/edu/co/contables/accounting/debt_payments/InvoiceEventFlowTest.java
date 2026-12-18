@@ -1,10 +1,12 @@
 package co.unicauca.edu.co.contables.accounting.debt_payments;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -18,6 +20,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import co.unicauca.edu.co.contables.accounting.debt_payments.domain.enums.InvoiceStatus;
 import co.unicauca.edu.co.contables.accounting.debt_payments.infraestructure.output.jpa.entity.MessageProcessingErrorEntity;
@@ -58,6 +61,9 @@ class InvoiceEventFlowTest {
     @Autowired
     private ApplicationContext applicationContext;
 
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
     @BeforeEach
     void cleanDatabase() {
         invoiceRepository.deleteAll();
@@ -69,20 +75,51 @@ class InvoiceEventFlowTest {
     void saleValido_persisteReplicaPendiente() {
         events.publishEvent(new InvoiceSaleEvent(postmanSale()));
 
-        List<InvoiceReplicaEntity> invoices = invoiceRepository.findByEntIdAndStatus(ENT_ID, InvoiceStatus.PENDING);
-        assertEquals(1, invoices.size());
-        InvoiceReplicaEntity invoice = invoices.get(0);
-        assertEquals(2024001L, invoice.getFactCode());
-        assertEquals(ENT_ID, invoice.getEntId());
-        assertEquals(456L, invoice.getThirdId());
-        assertEquals(200000L, invoice.getTotalValue());
-        assertEquals(50000L, invoice.getTotalPay());
-        assertEquals(150000L, invoice.getPendingValue());
-        assertEquals(LocalDate.of(2024, 7, 1), invoice.getCreationDate());
-        assertEquals(LocalDate.of(2025, 7, 15), invoice.getExpirationDate());
-        assertEquals(130505L, invoice.getAccountingAccount());
-        assertTrue(invoice.isActive());
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            List<InvoiceReplicaEntity> invoices = invoiceRepository.findByEntIdAndStatus(ENT_ID, InvoiceStatus.PENDING);
+            assertEquals(1, invoices.size());
+            InvoiceReplicaEntity invoice = invoices.get(0);
+            assertEquals(2024001L, invoice.getFactCode());
+            assertEquals(ENT_ID, invoice.getEntId());
+            assertEquals(456L, invoice.getThirdId());
+            assertEquals(200000L, invoice.getTotalValue());
+            assertEquals(50000L, invoice.getTotalPay());
+            assertEquals(150000L, invoice.getPendingValue());
+            assertEquals(LocalDate.of(2024, 7, 1), invoice.getCreationDate());
+            assertEquals(LocalDate.of(2025, 7, 15), invoice.getExpirationDate());
+            assertEquals(130505L, invoice.getAccountingAccount());
+            assertTrue(invoice.isActive());
+            assertTrue(errorRepository.findAll().isEmpty());
+        });
+    }
+
+    @Test
+    @DisplayName("Evento publicado dentro de una transacción se procesa de forma asíncrona tras el commit")
+    void eventoEnTransaccion_seProcesaAsincronoTrasCommit() {
+        transactionTemplate.executeWithoutResult(status -> {
+            events.publishEvent(new InvoiceSaleEvent(postmanSale()));
+            assertTrue(invoiceRepository.findAll().isEmpty(),
+                    "El listener no debe ejecutarse antes del commit");
+        });
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            List<InvoiceReplicaEntity> invoices = invoiceRepository.findByEntIdAndStatus(ENT_ID, InvoiceStatus.PENDING);
+            assertEquals(1, invoices.size());
+            assertEquals(2024001L, invoices.get(0).getFactCode());
+        });
         assertTrue(errorRepository.findAll().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Evento publicado en una transacción revertida no se procesa")
+    void eventoEnTransaccionRevertida_noSeProcesa() {
+        assertThrows(IllegalStateException.class, () -> transactionTemplate.executeWithoutResult(status -> {
+            events.publishEvent(new InvoiceSaleEvent(postmanSale()));
+            throw new IllegalStateException("rollback a propósito");
+        }));
+
+        await().pollDelay(Duration.ofMillis(300)).atMost(Duration.ofSeconds(1)).untilAsserted(() ->
+                assertTrue(invoiceRepository.findAll().isEmpty()));
     }
 
     @Test
@@ -215,15 +252,17 @@ class InvoiceEventFlowTest {
 
     private void assertValidationError(String expectedDescription, String expectedJsonFragment,
             String expectedEventType) {
-        assertTrue(invoiceRepository.findAll().isEmpty(), "no se debe persistir la factura");
-        List<MessageProcessingErrorEntity> errors = errorRepository.findAll();
-        assertEquals(1, errors.size());
-        MessageProcessingErrorEntity error = errors.get(0);
-        assertEquals(expectedDescription, error.getErrorDescription());
-        assertEquals("Invoice", error.getEntityType());
-        assertEquals(expectedEventType, error.getEventType());
-        assertTrue(error.getMessageData().contains(expectedJsonFragment),
-                () -> "messageData inesperado: " + error.getMessageData());
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            assertTrue(invoiceRepository.findAll().isEmpty(), "no se debe persistir la factura");
+            List<MessageProcessingErrorEntity> errors = errorRepository.findAll();
+            assertEquals(1, errors.size());
+            MessageProcessingErrorEntity error = errors.get(0);
+            assertEquals(expectedDescription, error.getErrorDescription());
+            assertEquals("Invoice", error.getEntityType());
+            assertEquals(expectedEventType, error.getEventType());
+            assertTrue(error.getMessageData().contains(expectedJsonFragment),
+                    () -> "messageData inesperado: " + error.getMessageData());
+        });
     }
 
     private ReceiptSalesDtoRequest postmanSale() {
