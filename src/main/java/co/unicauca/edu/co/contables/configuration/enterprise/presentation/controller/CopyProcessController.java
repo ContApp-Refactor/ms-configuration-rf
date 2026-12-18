@@ -44,9 +44,8 @@ import lombok.RequiredArgsConstructor;
  *
  * Tenant y usuario se capturan AQUÍ, en el hilo de la petición, con
  * {@link RestoreActor#fromCurrentContext()} (TenantContext + {@code sub} del
- * JWT del SecurityContext) y viajan explícitos hasta el coordinador. No se usa
- * {@code IJwtUtils}: el converter singleton guarda el último JWT y con
- * concurrencia devuelve el de otro usuario.
+ * JWT del SecurityContext) y viajan explícitos hasta el coordinador, antes de
+ * cualquier {@code @Async} que no propaga el SecurityContext.
  *
  * Nota de seguridad: estas rutas no están en {@code permitAll} de
  * {@code SecurityConfig}: caen en {@code .anyRequest().authenticated()} y

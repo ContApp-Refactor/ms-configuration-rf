@@ -1,5 +1,6 @@
 package co.unicauca.edu.co.contables.configuration.unit.commons.security;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -8,6 +9,7 @@ import org.mockito.InjectMocks;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -49,6 +51,15 @@ class JwtAuthConverterUnitTest {
         headers = new HashMap<>();
         headers.put("alg", "RS256");
         headers.put("typ", "JWT");
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private void authenticate(Jwt jwt) {
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt, List.of()));
     }
 
     // ==================== Tests para convert() ====================
@@ -262,15 +273,16 @@ class JwtAuthConverterUnitTest {
     // ==================== Tests para getId() ====================
 
     @Test
-    @DisplayName("getId - Después de convert retorna el sub claim correctamente")
+    @DisplayName("getId - Después de convert retorna el sub claim del SecurityContext")
     void getId_AfterConvert_ReturnsSubClaim() {
         // Arrange
         mockJwt = createJwt(claims, headers);
-        jwtAuthConverter.convert(mockJwt); // Necesario para inicializar jwtToken
-        
+        jwtAuthConverter.convert(mockJwt);
+        authenticate(mockJwt);
+
         // Act
         String result = jwtAuthConverter.getId();
-        
+
         // Assert
         assertEquals("user-123", result);
     }
@@ -282,27 +294,68 @@ class JwtAuthConverterUnitTest {
         claims.put("sub", "tenant-456");
         mockJwt = createJwt(claims, headers);
         jwtAuthConverter.convert(mockJwt);
-        
+        authenticate(mockJwt);
+
         // Act
         String result = jwtAuthConverter.getId();
-        
+
         // Assert
         assertEquals("tenant-456", result);
+    }
+
+    @Test
+    @DisplayName("getId/getToken - resuelven el JWT del SecurityContext y no el último convertido")
+    void getIdAndToken_ResolveCurrentSecurityContextNotLastConvertedJwt() {
+        Jwt jwtA = createJwt("token-A", Map.of("sub", "user-A"), headers);
+        Jwt jwtB = createJwt("token-B", Map.of("sub", "user-B"), headers);
+
+        authenticate(jwtA);
+        // Convertir otro JWT no debe afectar el contexto de la petición actual
+        jwtAuthConverter.convert(jwtB);
+
+        assertEquals("user-A", jwtAuthConverter.getId());
+        assertEquals("token-A", jwtAuthConverter.getToken());
+
+        authenticate(jwtB);
+        assertEquals("user-B", jwtAuthConverter.getId());
+        assertEquals("token-B", jwtAuthConverter.getToken());
+    }
+
+    @Test
+    @DisplayName("getId - sin autenticación JWT en el SecurityContext lanza IllegalStateException")
+    void getId_WithoutJwtAuthentication_ThrowsIllegalStateException() {
+        SecurityContextHolder.clearContext();
+
+        assertThrows(IllegalStateException.class, () -> jwtAuthConverter.getId());
+        assertThrows(IllegalStateException.class, () -> jwtAuthConverter.getToken());
+    }
+
+    @Test
+    @DisplayName("getUsername/getRealmRoles - resuelven los claims del JWT actual")
+    void getUsernameAndRealmRoles_ResolveFromSecurityContext() {
+        claims.put("preferred_username", "john.doe");
+        claims.put("realm_access", Map.of("roles", List.of("ADMIN", "offline_access", "USER")));
+        mockJwt = createJwt(claims, headers);
+        authenticate(mockJwt);
+
+        assertEquals("john.doe", jwtAuthConverter.getUsername());
+        assertEquals(List.of("ADMIN", "USER"), jwtAuthConverter.getRealmRoles());
     }
 
     // ==================== Tests para getToken() ====================
 
     @Test
-    @DisplayName("getToken - Después de convert retorna el token value correctamente")
+    @DisplayName("getToken - Después de convert retorna el token value del SecurityContext")
     void getToken_AfterConvert_ReturnsTokenValue() {
         // Arrange
         mockJwt = createJwt(claims, headers);
         String expectedTokenValue = mockJwt.getTokenValue();
         jwtAuthConverter.convert(mockJwt);
-        
+        authenticate(mockJwt);
+
         // Act
         String result = jwtAuthConverter.getToken();
-        
+
         // Assert
         assertEquals(expectedTokenValue, result);
     }
@@ -355,8 +408,12 @@ class JwtAuthConverterUnitTest {
      * Crea un JWT mock con los claims y headers especificados.
      */
     private Jwt createJwt(Map<String, Object> claims, Map<String, Object> headers) {
+        return createJwt("mock-token-value", claims, headers);
+    }
+
+    private Jwt createJwt(String tokenValue, Map<String, Object> claims, Map<String, Object> headers) {
         return new Jwt(
-            "mock-token-value",
+            tokenValue,
             Instant.now(),
             Instant.now().plusSeconds(3600),
             headers,

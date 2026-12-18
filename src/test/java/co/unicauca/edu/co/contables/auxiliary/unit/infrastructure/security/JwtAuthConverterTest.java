@@ -2,12 +2,15 @@ package co.unicauca.edu.co.contables.auxiliary.unit.infrastructure.security;
 
 import co.unicauca.edu.co.contables.auxiliary.infrastructure.out.security.JwtAuthConverter;
 import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
@@ -26,6 +29,15 @@ class JwtAuthConverterTest {
         converter = new JwtAuthConverter();
         ReflectionTestUtils.setField(converter, "resourceId", "auxiliary-book");
         ReflectionTestUtils.setField(converter, "principleAtrribute", null);
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private void authenticate(Jwt jwt) {
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt, List.of()));
     }
 
     private Jwt buildJwt(Map<String, Object> claims) {
@@ -110,12 +122,37 @@ class JwtAuthConverterTest {
     }
 
     @Test
-    @DisplayName("getId debe retornar el claim sub del último JWT convertido")
+    @DisplayName("getId debe retornar el claim sub del JWT en el SecurityContext")
     void getIdReturnsSubClaim() {
         Jwt jwt = buildJwt(Map.of("sub", "identificador-usuario"));
         converter.convert(jwt);
+        authenticate(jwt);
 
         Assertions.assertThat(converter.getId()).isEqualTo("identificador-usuario");
+    }
+
+    @Test
+    @DisplayName("getId no debe mezclar usuarios cuando se convierten otros tokens")
+    void getIdIsIsolatedPerSecurityContext() {
+        Jwt jwtA = buildJwt(Map.of("sub", "usuario-a"));
+        Jwt jwtB = buildJwt(Map.of("sub", "usuario-b"));
+
+        authenticate(jwtA);
+        converter.convert(jwtB);
+
+        Assertions.assertThat(converter.getId()).isEqualTo("usuario-a");
+
+        authenticate(jwtB);
+        Assertions.assertThat(converter.getId()).isEqualTo("usuario-b");
+    }
+
+    @Test
+    @DisplayName("getId sin autenticación JWT lanza IllegalStateException")
+    void getIdWithoutAuthenticationThrows() {
+        SecurityContextHolder.clearContext();
+
+        Assertions.assertThatThrownBy(() -> converter.getId())
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

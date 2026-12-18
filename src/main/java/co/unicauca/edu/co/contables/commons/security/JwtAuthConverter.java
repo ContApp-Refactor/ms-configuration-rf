@@ -16,8 +16,11 @@ import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.lang.NonNull;
 
 /**
@@ -36,8 +39,6 @@ public class JwtAuthConverter implements Converter<Jwt, AbstractAuthenticationTo
     @Value("${jwt.auth.converter.resource-id}")
     private String resourceId;
 
-    private Jwt jwtToken;
-
     /**
      * Convierte un JWT en un token de autenticación.
      *
@@ -52,7 +53,6 @@ public class JwtAuthConverter implements Converter<Jwt, AbstractAuthenticationTo
         authorities.addAll(extractRealmRolesAuthorities(jwt));
         authorities.addAll(extractPermissions(jwt));
 
-        this.jwtToken = jwt;
         return new JwtAuthenticationToken(jwt, authorities, getPrincipleName(jwt));
     }
 
@@ -165,6 +165,32 @@ public class JwtAuthConverter implements Converter<Jwt, AbstractAuthenticationTo
     }
 
     /**
+     * Resuelve el JWT de la petición actual desde el {@link SecurityContextHolder}.
+     *
+     * <p>El bean converter es singleton y no debe guardar el último JWT convertido:
+     * con concurrencia devolvería el token de otra petición.</p>
+     */
+    private Jwt currentJwt() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
+            throw new IllegalStateException("No hay autenticación JWT en el SecurityContext");
+        }
+        if (authentication instanceof JwtAuthenticationToken jwtAuthenticationToken) {
+            Jwt jwt = jwtAuthenticationToken.getToken();
+            if (jwt != null) {
+                return jwt;
+            }
+        }
+        if (authentication.getPrincipal() instanceof Jwt jwt) {
+            return jwt;
+        }
+        if (authentication.getCredentials() instanceof Jwt jwt) {
+            return jwt;
+        }
+        throw new IllegalStateException("La autenticación actual no contiene un JWT");
+    }
+
+    /**
      * Devuelve el valor del claim "sub" del JWT, que se
      * utiliza como identificador del usuario autenticado.
      * 
@@ -172,17 +198,17 @@ public class JwtAuthConverter implements Converter<Jwt, AbstractAuthenticationTo
      */
     @Override
     public String getId() {
-        return (String) jwtToken.getClaims().get("sub");
+        return (String) currentJwt().getClaims().get("sub");
     }
 
     @Override
     public String getToken() {
-        return jwtToken.getTokenValue();
+        return currentJwt().getTokenValue();
     }
 
     @Override
     public String getUsername() {
-        return (String) jwtToken.getClaims().get("preferred_username");
+        return (String) currentJwt().getClaims().get("preferred_username");
     }
 
     private static final Set<String> SYSTEM_ROLES = Set.of(
@@ -193,7 +219,7 @@ public class JwtAuthConverter implements Converter<Jwt, AbstractAuthenticationTo
     @SuppressWarnings("unchecked")
     @Override
     public List<String> getRealmRoles() {
-        Map<String, Object> realmAccess = (Map<String, Object>) jwtToken.getClaims().get("realm_access");
+        Map<String, Object> realmAccess = (Map<String, Object>) currentJwt().getClaims().get("realm_access");
         if (realmAccess == null)
             return List.of();
         Object rolesObj = realmAccess.get("roles");
