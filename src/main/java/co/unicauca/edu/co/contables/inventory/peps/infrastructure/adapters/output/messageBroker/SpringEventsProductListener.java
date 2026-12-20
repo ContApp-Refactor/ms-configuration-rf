@@ -106,8 +106,8 @@ public class SpringEventsProductListener {
                 case UPDATED:
                     log.info("Updating product: {}", productName);
                     Product updatedProduct = productBrokerMapper.toDomain(data);
-                    productCommandOutPutPort.save(updatedProduct);
-                    log.info("Product updated successfully: {}", updatedProduct.getName());
+                    String updateResult = productCommandOutPutPort.update(updatedProduct);
+                    log.info("Product update result for: {} - {}", updatedProduct.getName(), updateResult);
                     break;
 
                 case DELETED:

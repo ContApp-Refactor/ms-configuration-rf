@@ -8,6 +8,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import co.unicauca.edu.co.contables.inventory.stock.domain.model.Stock;
 import co.unicauca.edu.co.contables.inventory.stock.domain.port.IStockCommandRepositoryPort;
@@ -199,6 +200,7 @@ public class StockCommandAdapter implements IStockCommandRepositoryPort, IStockS
     }
 
     @Override
+    @Transactional
     public int deleteByProductId(Long productId) {
         return stockRepository.deleteByProductId(productId);
     }

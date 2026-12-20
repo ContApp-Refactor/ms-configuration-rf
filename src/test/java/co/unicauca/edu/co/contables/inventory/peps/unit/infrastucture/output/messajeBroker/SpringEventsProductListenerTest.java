@@ -109,15 +109,16 @@ class SpringEventsProductListenerTest {
     }
 
     @Test
-    @DisplayName("UPDATED - mapea y guarda el producto (misma semántica que el listener Rabbit)")
-    void updated_guardaProducto() {
+    @DisplayName("UPDATED - mapea y actualiza el producto existente")
+    void updated_actualizaProducto() {
         event.setType(EventType.UPDATED);
         when(productBrokerMapper.toDomain(any(ProductAsyncDto.class))).thenReturn(product);
-        when(productCommandOutPutPort.save(product)).thenReturn("Product updated successfully");
+        when(productCommandOutPutPort.update(product)).thenReturn("Product updated successfully");
 
         listener.onProductEvent(event);
 
-        verify(productCommandOutPutPort).save(product);
+        verify(productCommandOutPutPort).update(product);
+        verify(productCommandOutPutPort, never()).save(product);
         verify(messageErrorHandlingPort, never()).saveProcessingError(anyString(), anyString(), anyString(), anyString());
     }
 
@@ -372,6 +373,7 @@ class SpringEventsProductListenerTest {
     void secuencia_procesaCadaTipo() {
         when(productBrokerMapper.toDomain(any(ProductAsyncDto.class))).thenReturn(product);
         when(productCommandOutPutPort.save(product)).thenReturn("saved");
+        when(productCommandOutPutPort.update(product)).thenReturn("updated");
         when(productCommandOutPutPort.delete(1L)).thenReturn("deleted");
 
         listener.onProductEvent(event);
@@ -380,7 +382,8 @@ class SpringEventsProductListenerTest {
         event.setType(EventType.DELETED);
         listener.onProductEvent(event);
 
-        verify(productCommandOutPutPort, times(2)).save(product);
+        verify(productCommandOutPutPort, times(1)).save(product);
+        verify(productCommandOutPutPort, times(1)).update(product);
         verify(productCommandOutPutPort, times(1)).delete(1L);
     }
 

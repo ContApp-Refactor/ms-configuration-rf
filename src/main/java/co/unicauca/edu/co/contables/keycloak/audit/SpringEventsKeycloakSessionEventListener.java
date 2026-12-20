@@ -2,7 +2,6 @@ package co.unicauca.edu.co.contables.keycloak.audit;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.EventListener;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 import co.unicauca.edu.co.contables.audit.infrastructure.adapters.input.messageBroker.dto.SessionEventDto;
@@ -21,7 +20,6 @@ public class SpringEventsKeycloakSessionEventListener {
     private final KeycloakSessionEventBuilder sessionEventBuilder;
     private final SpringEventsSessionEventPublisher sessionEventPublisher;
 
-    @Async
     @EventListener
     public void handleUserLoggedIn(UserLoggedInEvent event) {
         try {
@@ -34,7 +32,6 @@ public class SpringEventsKeycloakSessionEventListener {
         }
     }
 
-    @Async
     @EventListener
     public void handleUserLoggedOut(UserLoggedOutEvent event) {
         try {
