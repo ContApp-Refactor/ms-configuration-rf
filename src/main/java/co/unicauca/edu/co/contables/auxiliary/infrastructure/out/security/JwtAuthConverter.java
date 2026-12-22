@@ -12,8 +12,11 @@ import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * @brief Convertidor de tokens JWT a autenticación de Spring Security.
@@ -35,8 +38,6 @@ public class JwtAuthConverter implements Converter<Jwt, AbstractAuthenticationTo
     @Value("${jwt.auth.converter.resource-id}")
     private String resourceId;
 
-    Jwt jwtToken;
-
     /**
      * @brief Convierte un JWT en un {@link AbstractAuthenticationToken}.
      * @param jwt JWT a convertir.
@@ -47,8 +48,6 @@ public class JwtAuthConverter implements Converter<Jwt, AbstractAuthenticationTo
         Collection<GrantedAuthority> authorities = Stream
                 .concat(jwtGrantedAuthoritiesConverter.convert(jwt).stream(), extractResourceRoles(jwt).stream())
                 .toList();
-
-        this.jwtToken = jwt;
 
         return new JwtAuthenticationToken(jwt, authorities, getPrincipleName(jwt));
     }
@@ -117,7 +116,31 @@ public class JwtAuthConverter implements Converter<Jwt, AbstractAuthenticationTo
      */
     @Override
     public String getId() {
-        return (String) jwtToken.getClaims().get("sub");
+        return (String) currentJwt().getClaims().get("sub");
+    }
+
+    /**
+     * Resuelve el JWT de la petición actual desde el {@link SecurityContextHolder}.
+     * El converter es singleton y no debe almacenar el último JWT convertido.
+     */
+    private Jwt currentJwt() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
+            throw new IllegalStateException("No hay autenticación JWT en el SecurityContext");
+        }
+        if (authentication instanceof JwtAuthenticationToken jwtAuthenticationToken) {
+            Jwt jwt = jwtAuthenticationToken.getToken();
+            if (jwt != null) {
+                return jwt;
+            }
+        }
+        if (authentication.getPrincipal() instanceof Jwt jwt) {
+            return jwt;
+        }
+        if (authentication.getCredentials() instanceof Jwt jwt) {
+            return jwt;
+        }
+        throw new IllegalStateException("La autenticación actual no contiene un JWT");
     }
 
 }
